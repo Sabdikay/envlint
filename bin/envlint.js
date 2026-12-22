@@ -19,6 +19,7 @@ Options:
   --only-env           Only validate .env against .env.example
   --only-secrets       Only scan source files for hardcoded secrets
   --strict             Exit with code 1 on warnings as well as errors
+  -q, --quiet          Print nothing when a scan has no errors or warnings (all formats)
   --format <fmt>       Output format: text (default), json, sarif
   --json               Alias for --format json
   -v, --version        Show version
@@ -34,6 +35,7 @@ function parseArgs(argv) {
     onlyEnv: false,
     onlySecrets: false,
     strict: false,
+    quiet: false,
     format: 'text',
     help: false,
     version: false,
@@ -48,6 +50,7 @@ function parseArgs(argv) {
     else if (arg === '--only-env') options.onlyEnv = true;
     else if (arg === '--only-secrets') options.onlySecrets = true;
     else if (arg === '--strict') options.strict = true;
+    else if (arg === '-q' || arg === '--quiet') options.quiet = true;
     else if (arg === '--json') options.format = 'json';
     else if (arg === '--format') {
       const next = argv[i + 1];
@@ -112,6 +115,8 @@ const result = runEnvlint(targetDir, {
   onlyEnv: opts.onlyEnv,
   onlySecrets: opts.onlySecrets,
 });
+
+if (opts.quiet && result.summary.errors === 0 && result.summary.warnings === 0) process.exit(0);
 
 if (opts.format === 'json') {
   console.log(JSON.stringify(result, null, 2));
