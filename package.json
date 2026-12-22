@@ -1,0 +1,47 @@
+{
+  "name": "envlint-cli",
+  "version": "0.1.0",
+  "description": "Zero-dependency CLI & GitHub Action to validate .env files against .env.example and catch leaked secrets before commit.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "bin": {
+    "envlint": "./bin/envlint.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint:self": "node ./bin/envlint.js ."
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "env",
+    "dotenv",
+    "linter",
+    "secrets",
+    "security",
+    "cli",
+    "github-action",
+    "pre-commit",
+    "zero-dependency"
+  ],
+  "license": "MIT",
+  "author": "alihanyarali",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alihanyarali/envlint.git"
+  },
+  "homepage": "https://github.com/alihanyarali/envlint#readme",
+  "bugs": {
+    "url": "https://github.com/alihanyarali/envlint/issues"
+  }
+}

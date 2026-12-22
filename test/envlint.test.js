@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { parseEnv, checkEnvParity, scanContentForSecrets, runEnvlint, maskSecret } from '../src/index.js';
+
+function makeTempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'envlint-test-'));
+}
+
+test('parseEnv parses keys, comments, quotes, export prefix, and duplicates', () => {
+  const input = [
+    '# comment',
+    'PORT=3000',
+    'export HOST="localhost"',
+    "MODE='prod'",
+    'INLINE=value # inline comment',
+    'PORT=4000',
+  ].join('\n');
+
+  const { entries, duplicates } = parseEnv(input);
+  assert.equal(entries.length, 5);
+  assert.equal(entries[1].key, 'HOST');
+  assert.equal(entries[1].value, 'localhost');
+  assert.equal(entries[3].value, 'value');
+  assert.equal(duplicates.length, 1);
+  assert.equal(duplicates[0].key, 'PORT');
+  assert.equal(duplicates[0].firstLine, 2);
+  assert.equal(duplicates[0].line, 6);
+});
+
+test('checkEnvParity reports missing, empty, undocumented, and duplicate keys', () => {
+  const dir = makeTempDir();
+  try {
+    fs.writeFileSync(path.join(dir, '.env.example'), 'PORT=3000\nAPI_KEY=\nDB_URL=\n');
+    fs.writeFileSync(path.join(dir, '.env'), 'PORT=8080\nAPI_KEY=\nEXTRA_FLAG=true\n');
+
+    const res = checkEnvParity(dir);
+    assert.equal(res.checked, true);
+    const rules = res.issues.map((i) => i.rule).sort();
+    assert.deepEqual(rules, ['env/empty-value', 'env/missing-key', 'env/undocumented-key']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('scanContentForSecrets catches real patterns and ignores placeholders and inline ignores', () => {
+  const fakeAws = 'AKIA' + '9X8Y7Z6W5V4U3T2S';
+  const fakeHash = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  const sample = [
+    `AWS_ACCESS_KEY_ID=${fakeAws}`,
+    `API_HASH = "${fakeHash}"`,
+    'API_KEY = "YOUR_API_KEY_PLACEHOLDER"',
+    `API_HASH = "${fakeHash}" # envlint-ignore`,
+  ].join('\n');
+
+  const issues = scanContentForSecrets(sample, 'app.py');
+  assert.equal(issues.length, 2);
+  assert.equal(issues[0].rule, 'secret/aws-access-key');
+  assert.equal(issues[1].rule, 'secret/generic-assignment');
+  assert.ok(!issues[0].message.includes(fakeAws));
+});
+
+test('maskSecret masks sensitive strings safely', () => {
+  assert.equal(maskSecret('short'), '****');
+  assert.equal(maskSecret('abcdefghijklmno'), 'abcd...no');
+});
+
+test('CLI exits 0 on clean repo and 1 when secrets are found', () => {
+  const dir = makeTempDir();
+  const binPath = path.resolve('bin/envlint.js');
+  try {
+    fs.writeFileSync(path.join(dir, '.env.example'), 'PORT=3000\n');
+    fs.writeFileSync(path.join(dir, '.env'), 'PORT=3000\n');
+    fs.writeFileSync(path.join(dir, 'index.js'), 'console.log(process.env.PORT);\n');
+
+    const out = execFileSync(process.execPath, [binPath, dir, '--json'], { encoding: 'utf8' });
+    const parsed = JSON.parse(out);
+    assert.equal(parsed.summary.errors, 0);
+
+    const fakeAnthropic = 'sk-ant-' + 'api03-abcdefghijklmnopqrstuvwx';
+    fs.writeFileSync(path.join(dir, 'leak.js'), `const k = "${fakeAnthropic}";\n`);
+
+    assert.throws(
+      () => execFileSync(process.execPath, [binPath, dir], { encoding: 'utf8' }),
+      (err) => err.status === 1
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('runEnvlint supports --only-env and --only-secrets modes', () => {
+  const dir = makeTempDir();
+  try {
+    fs.writeFileSync(path.join(dir, '.env.example'), 'A=1\n');
+    const envOnly = runEnvlint(dir, { onlyEnv: true });
+    assert.equal(envOnly.scannedFiles, 0);
+    assert.equal(envOnly.envChecked, true);
+
+    const secretsOnly = runEnvlint(dir, { onlySecrets: true });
+    assert.equal(secretsOnly.envChecked, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
