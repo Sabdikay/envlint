@@ -43,6 +43,7 @@ Options:
   --only-env           Only validate .env against .env.example
   --only-secrets       Only scan source files for hardcoded secrets
   --strict             Exit with code 1 on warnings as well as errors
+  -q, --quiet          Print nothing when a scan has no errors or warnings (all formats)
   --format <fmt>       Output format: text (default), json, sarif
   --json               Alias for --format json
   -v, --version        Show version

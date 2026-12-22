@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   parseEnv,
   checkEnvParity,
@@ -96,6 +96,37 @@ test('CLI exits 0 on clean repo and 1 when secrets are found', () => {
       () => execFileSync(process.execPath, [binPath, dir], { encoding: 'utf8' }),
       (err) => err.status === 1
     );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CLI quiet mode silences only clean scans', () => {
+  const dir = makeTempDir();
+  const run = (...args) => spawnSync(process.execPath, [path.resolve('bin/envlint.js'), dir, ...args], { encoding: 'utf8' });
+  try {
+    fs.writeFileSync(path.join(dir, '.env.example'), 'PORT=3000\n');
+    fs.writeFileSync(path.join(dir, '.env'), 'PORT=3000\n');
+    assert.match(run().stdout, /0 error\(s\), 0 warning\(s\)/);
+    for (const args of [['-q'], ['--quiet', '--json'], ['--format', 'sarif', '--quiet']]) {
+      const result = run(...args);
+      assert.equal(result.status, 0);
+      assert.equal(result.stdout, '');
+      assert.equal(result.stderr, '');
+    }
+
+    fs.writeFileSync(path.join(dir, '.env'), 'PORT=3000\nEXTRA=1\n');
+    const warning = run('--quiet');
+    assert.equal(warning.status, 0);
+    assert.match(warning.stdout, /env\/undocumented-key/);
+    const strict = run('--quiet', '--strict');
+    assert.equal(strict.status, 1);
+    assert.equal(strict.stdout, warning.stdout);
+
+    fs.writeFileSync(path.join(dir, '.env'), '');
+    const error = run('-q', '--json');
+    assert.equal(error.status, 1);
+    assert.equal(JSON.parse(error.stdout).summary.errors, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
