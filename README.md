@@ -15,13 +15,13 @@ Zero-dependency CLI & GitHub Action to validate `.env` parity against `.env.exam
 ## Quick Start
 
 ```bash
-npx envlint-cli .
+npx @alihanyarali/envlint .
 ```
 
 Or install globally:
 
 ```bash
-npm install -g envlint-cli
+npm install -g @alihanyarali/envlint
 envlint .
 ```
 
@@ -62,7 +62,7 @@ jobs:
 ## Programmatic API
 
 ```js
-import { runEnvlint } from 'envlint-cli';
+import { runEnvlint } from '@alihanyarali/envlint';
 
 const result = runEnvlint('.', { onlySecrets: false });
 console.log(result.summary);
