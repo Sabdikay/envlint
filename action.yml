@@ -1,4 +1,4 @@
-name: "envlint"
+name: "EnvLint Secret & Dotenv Guard"
 description: "Validate .env parity against .env.example and scan repositories for leaked secrets"
 author: "alihanyarali"
 branding:
